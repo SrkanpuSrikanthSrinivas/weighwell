@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Photo recognition endpoint for the WeighWell app (Vercel serverless function).",
+  "description": "WeighWell backend: sign-in, cloud sync (Neon Postgres), photo recognition and AI coach (Vercel functions).",
   "scripts": {
     "test": "node --test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
   }
 }

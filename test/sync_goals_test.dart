@@ -7,7 +7,7 @@ import 'package:weighwell/services/cloud_sync.dart';
 import 'package:weighwell/services/goals.dart';
 import 'package:weighwell/state/app_state.dart';
 
-/// In-memory stand-in for Supabase.
+/// In-memory stand-in for the backend.
 class FakeCloud implements CloudBackend {
   FakeCloud(this.rows);
   final Map<String, CloudRecord> rows;

@@ -1,72 +1,94 @@
 # Turn on sign-in, cloud backup, photo recognition and the AI coach
 
-Everything is switched on by filling in **one file**, `lib/config.dart`. You don't need any Codemagic variables. This takes about 20 minutes, and you only do it once.
+**Stack:** your own backend on Vercel (`backend/`) + Neon Postgres + Google sign-in + email sign-in links through Resend. It's the same kind of setup as HackFest Hub.
 
-## Part 1 — Backend on Vercel (photo recognition + AI coach)
+The app needs only **one value**: your backend address in `lib/config.dart`. Every secret stays in Vercel. This takes about 30 minutes, and you only do it once.
 
-1. Deploy the `backend/` folder:
-   ```bash
-   cd backend
-   npx vercel        # first time: answer the questions, accept the defaults
-   npx vercel --prod
-   ```
-   Note the address it prints, e.g. `https://weighwell-backend.vercel.app`.
-2. In Vercel, go to the project → **Settings → Environment Variables** and add:
+## 1. Neon database
 
-   | Name | Value |
-   |---|---|
-   | `ANTHROPIC_API_KEY` | your Anthropic API key |
-   | `SUPABASE_URL` | from Part 2 |
-   | `SUPABASE_ANON_KEY` | from Part 2 |
-   | `SUPABASE_SERVICE_ROLE_KEY` | from Part 2 (secret — only ever here) |
+1. Create a project at https://console.neon.tech.
+2. Open **SQL Editor**, paste `backend/schema.sql`, and click **Run**.
+3. Under **Connection details**, copy the connection string (`postgresql://…?sslmode=require`). This is your `DATABASE_URL`.
 
-   Then **Redeploy**. Once the Supabase values are set, only signed-in users can use the AI, so strangers can't run up your bill.
-3. In `lib/config.dart`, set:
-   ```dart
-   static const String _apiBase = 'https://weighwell-backend.vercel.app/api';
-   ```
+## 2. Deploy the backend to Vercel
 
-## Part 2 — Supabase (accounts + cloud backup)
+```bash
+cd backend
+npx vercel          # first time: accept the defaults
+npx vercel --prod
+```
 
-1. Create a free project at https://supabase.com.
-2. Open **SQL Editor → New query**, paste the contents of `backend/supabase.sql`, and click **Run**.
-3. Go to **Project Settings → API** and copy:
-   - **Project URL** → `_supabaseUrl` in `lib/config.dart`, and `SUPABASE_URL` in Vercel
-   - **anon public** key → `_supabaseAnonKey` in `lib/config.dart`, and `SUPABASE_ANON_KEY` in Vercel
-   - **service_role** key → `SUPABASE_SERVICE_ROLE_KEY` in **Vercel only**. Never put it in the app.
-4. Go to **Authentication → URL Configuration**:
-   - **Site URL**: your web app address (or `http://localhost:3000` for now)
-   - **Redirect URLs**: add `com.aiqeacademy.weighwell://login-callback/` and your web app address
+Note your address, e.g. `https://weighwell-backend.vercel.app`.
 
-## Part 3 — Google sign-in
+## 3. Google sign-in
 
-1. In https://console.cloud.google.com, create a project (or reuse the one from Petition Binder).
+1. In https://console.cloud.google.com, create a project or reuse one.
 2. Go to **APIs & Services → OAuth consent screen**. Set it up as **External**, with the app name WeighWell and your support email.
 3. Go to **Credentials → Create credentials → OAuth client ID → Web application**:
-   - **Authorised redirect URI**: `https://YOUR-PROJECT.supabase.co/auth/v1/callback`
+   - **Authorised redirect URI**: `https://weighwell-backend.vercel.app/api/auth/google/callback`
    - Copy the **Client ID** and **Client secret**.
-4. In Supabase, go to **Authentication → Providers → Google**. Turn it on and paste the client ID and secret.
 
-**Email sign-in links** work out of the box. Supabase's built-in email sender is rate-limited, so before launch add your own SMTP under Authentication → Emails. Resend works well.
+## 4. Email sign-in links (optional but recommended)
 
-## Part 4 — Push and build
+1. At https://resend.com, verify your sending domain (or reuse HackFest Hub's) and create an API key.
+2. The "from" address looks like `WeighWell <signin@yourdomain.com>`.
+
+## 5. Vercel environment variables
+
+Go to the project → **Settings → Environment Variables**, add these, then **Redeploy**:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | Neon connection string |
+| `JWT_SECRET` | a long random string (run `openssl rand -hex 32`) |
+| `PUBLIC_BASE_URL` | `https://weighwell-backend.vercel.app` |
+| `GOOGLE_CLIENT_ID` | from step 3 |
+| `GOOGLE_CLIENT_SECRET` | from step 3 |
+| `RESEND_API_KEY` | from step 4 |
+| `EMAIL_FROM` | `WeighWell <signin@yourdomain.com>` |
+| `ALLOWED_WEB_ORIGINS` | your web app address(es), comma separated, e.g. `https://weighwell.vercel.app` |
+| `ANTHROPIC_API_KEY` | for photo recognition and the AI coach |
+
+How these fit together:
+- Once `JWT_SECRET` is set, photo recognition and the AI coach only work for signed-in users, so strangers can't run up your bill.
+- The phone app's return address (`com.aiqeacademy.weighwell://login-callback/`) is always allowed.
+- `localhost` is allowed for testing. Set `ALLOW_LOCALHOST=false` to turn that off.
+
+To check it worked, open `https://weighwell-backend.vercel.app/api/auth/config`. It should show `{"accounts":true,"google":true,"email":true}`.
+
+## 6. Point the app at it
+
+In `lib/config.dart`:
+
+```dart
+static const String _apiBase = 'https://weighwell-backend.vercel.app/api';
+```
 
 ```bash
 git add lib/config.dart
-git commit -m "Turn on accounts, photo recognition and AI coach"
+git commit -m "Connect app to backend"
 git push
 ```
 
 Codemagic builds automatically. On first launch you'll see **Continue with Google** and **Continue with email**.
 
-### What happens to data
+## How sign-in works
 
-- Everything you log is saved on the phone straight away and uploaded within a couple of seconds. Offline changes upload when you're back online.
-- Signing in on the website or another phone brings all your data there.
-- Anything logged before first sign-in on a device is added to the account.
-- **Sign out** removes the data from that device, but it stays in the account.
-- **Delete my account** permanently removes the account and all its data (Apple and Google require this option).
+1. The app opens `/api/auth/google/start` in the browser, and Google asks the user to choose an account.
+2. Google returns to `/api/auth/google/callback`. The backend saves or updates the user in Neon and creates a session that lasts 60 days.
+3. The browser hands the session back to the app (`com.aiqeacademy.weighwell://login-callback/#token=…` on phones, or your web address on the web).
+4. The app stores the session securely (Keychain on iPhone, Keystore on Android) and sends it with every request.
 
-### Before publishing to the App Store
+Email links work the same way, through `/api/auth/email/start` and then `/api/auth/email/verify`. A link stays valid for 15 minutes.
 
-Apple requires **Sign in with Apple** in any app that offers Google sign-in (App Review guideline 4.8). It's not needed for TestFlight testing. When you're ready to publish, ask Claude to add it. Supabase supports it.
+## What happens to data
+
+- Everything you log is saved on the device straight away and uploaded within a couple of seconds, into the `records` table. Offline changes upload when you're back online.
+- Signing in on the website or another phone brings all your data there. Anything logged before signing in on a device is added to the account.
+- **Sign out** wipes the device, but the data stays in the account.
+- **Delete my account** permanently removes the user and all their data (Apple and Google require this option).
+- The API only ever reads or writes the signed-in user's own rows.
+
+## Before publishing to the App Store
+
+Apple requires **Sign in with Apple** in any app that offers Google sign-in (App Review guideline 4.8). It's not needed for TestFlight testing. Ask Claude to add it when you're ready. It follows the same pattern as Google, through the backend.

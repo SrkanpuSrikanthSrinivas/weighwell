@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'config.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/setup_screen.dart';
@@ -16,12 +14,10 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (AppConfig.hasAccounts) {
-    await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey);
-  }
   final state = AppState();
   await state.load();
-  final auth = AuthService(state)..start();
+  final auth = AuthService(state);
+  auth.start(); // shows "Loading your data…" until ready
   runApp(
     MultiProvider(
       providers: [

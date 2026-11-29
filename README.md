@@ -16,7 +16,7 @@ One Flutter codebase for **iOS, Android and the web**. Built to be easy for any 
 | **Daily check-in** | Body weight, steps (auto from Apple Health / Health Connect, or typed), water, sleep, food habits, notes |
 | **Progress** | Calories in vs. out for today (resting + daily living + walking + exercise), last 7 days, where weight is heading, 30-day weight chart, and **AI health coach** weekly review |
 | **Today's goals** | Seven clear daily goals with progress: calories, protein, steps, exercise, water, sleep, weigh-in |
-| **Account** | Continue with Google or an email link; data backed up to the cloud and shared between phone and web; sign out; delete account |
+| **Account** | Continue with Google or an email link (your own backend); data backed up to Neon Postgres and shared between phone and web; sign out; delete account |
 | **Settings** | Text size (Normal / Large / Extra large), step and water goals, edit goal |
 
 On wide screens (the web, tablets) the app switches to a dashboard layout with a side menu.
@@ -39,7 +39,7 @@ No Xcode needed: push to GitHub and Codemagic builds an installable Android APK,
 
 ## Turn on sign-in, cloud backup, photo recognition and the AI coach
 
-Fill in `lib/config.dart` (Vercel backend address + Supabase project) and push. Step-by-step: **`docs/ACCOUNTS.md`**.
+Deploy `backend/` to Vercel with a Neon Postgres database, then put its address in `lib/config.dart` and push. Step-by-step: **`docs/ACCOUNTS.md`**.
 
 Until then, the app runs on the device only, without login, and Photo and AI coach say they are not switched on.
 
@@ -67,7 +67,7 @@ Works with scales that use the standard Bluetooth Weight Scale profile (service 
 ```
 lib/
   main.dart                 app start, login gate, providers, text-size setting
-  config.dart               ← fill in: backend URL and Supabase project
+  config.dart               ← fill in: your backend URL
   theme.dart                colours and fonts from the design
   models/models.dart        Food, LogEntry, Profile, Meal …
   data/food_database.dart   built-in foods (per 100 g, USDA-based)
@@ -77,7 +77,7 @@ lib/
     nutrition.dart          daily targets (Mifflin–St Jeor) and meal plan
     goals.dart              the seven daily goals
     auth_service.dart       Google / email sign-in, sign out, delete account
-    cloud_sync.dart         Supabase records, merge on sign-in
+    cloud_sync.dart         sync through /api/records, merge on sign-in
     energy.dart             calories out, walking, exercise burn
     coach_client.dart       AI coach (insights + workout plan)
     health/                 Apple Health / Health Connect (mobile) and web stub
@@ -88,13 +88,15 @@ lib/
   widgets/common.dart       cards, pills, calorie ring
 backend/api/recognize.js    photo → foods (Vercel function)
 backend/api/coach.js        weekly review + workout plan (Vercel function)
-backend/api/delete-account.js  deletes the signed-in user's account
-backend/supabase.sql        database table + row-level security
+backend/api/auth/           Google + email sign-in, sessions
+backend/api/records.js      cloud backup (Neon Postgres)
+backend/api/account.js      account info + delete account
+backend/schema.sql          database tables (run once in Neon)
 test/logic_test.dart        maths, parsing and storage tests
 ```
 
 ## Good to know
 
-- **Data stays on each device.** The phone app and the website don't share a log yet. Syncing them needs sign-in and a cloud database (Firebase or Supabase both work with Flutter). That's the natural next step.
+- **Data is synced** to your Neon database through your own API once you sign in, so phone and web share the same log (see docs/ACCOUNTS.md).
 - Nutrition numbers are estimates. The app tells users it isn't medical advice, and it never sets a daily target below 1,200 kcal (women) or 1,500 kcal (men).
 - Before publishing, replace "WeighWell" if you pick another name. You'll also need an app icon (`flutter_launcher_icons`), plus Apple and Google developer accounts.

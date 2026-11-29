@@ -43,6 +43,9 @@ class AppState extends ChangeNotifier {
   SyncStatus _syncStatus = SyncStatus.off;
   DateTime? _lastSynced;
 
+  /// Called when the server says the session is no longer valid.
+  void Function()? onUnauthorized;
+
   SyncStatus get syncStatus => _syncStatus;
   DateTime? get lastSynced => _lastSynced;
   int get pendingChanges => _queue.length;
@@ -176,6 +179,10 @@ class AppState extends ChangeNotifier {
       if (_queue.isNotEmpty) _scheduleFlush();
     } catch (e) {
       debugPrint('Sync upload failed: $e');
+      if (e is UnauthorizedException) {
+        onUnauthorized?.call();
+        return;
+      }
       _setStatus(SyncStatus.offline);
       _flushTimer?.cancel();
       _flushTimer = Timer(const Duration(seconds: 30), flush);
@@ -218,6 +225,10 @@ class AppState extends ChangeNotifier {
       _setStatus(_queue.isEmpty ? SyncStatus.synced : SyncStatus.offline);
     } catch (e) {
       debugPrint('Sync download failed: $e');
+      if (e is UnauthorizedException) {
+        onUnauthorized?.call();
+        return;
+      }
       _setStatus(SyncStatus.offline);
     }
   }

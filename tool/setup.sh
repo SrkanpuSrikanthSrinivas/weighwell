@@ -184,6 +184,17 @@ if [ -f "$MANIFEST" ]; then
 import sys
 path = sys.argv[1]
 xml = open(path).read()
+if 'android:scheme="https"' not in xml:
+    # Lets the app open the browser for Google sign-in (Android 11+).
+    q = ('        <intent>\n'
+         '            <action android:name="android.intent.action.VIEW"/>\n'
+         '            <data android:scheme="https"/>\n'
+         '        </intent>\n')
+    if "<queries>" in xml:
+        xml = xml.replace("<queries>", "<queries>\n" + q.rstrip("\n"), 1)
+    else:
+        xml = xml.replace("</manifest>", "    <queries>\n" + q + "    </queries>\n</manifest>", 1)
+    open(path, "w").write(xml)
 if 'android:scheme="com.aiqeacademy.weighwell"' not in xml:
     link = (
         '            <intent-filter>\n'

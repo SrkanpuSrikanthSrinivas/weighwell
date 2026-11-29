@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/models.dart';
-import 'auth_token.dart';
+import 'session.dart';
 
 /// Packaged-food lookups from Open Food Facts (free, no API key).
 /// https://world.openfoodfacts.org/data

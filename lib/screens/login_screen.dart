@@ -33,7 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await context.read<AuthService>().signInWithGoogle();
     } catch (e) {
-      _error = 'Google sign-in did not work. Please try again.';
+      _error = 'Could not open Google sign-in. Please try again.';
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -52,13 +52,15 @@ class _LoginScreenState extends State<LoginScreen> {
       await context.read<AuthService>().sendEmailLink(email);
       _sent = true;
     } catch (e) {
-      _error = 'Could not send the email. Please try again in a minute.';
+      _error = e.toString().replaceFirst('Exception: ', '');
     }
     if (mounted) setState(() => _busy = false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    final error = _error ?? auth.lastError;
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -89,13 +91,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   const _Point(Icons.insights, 'Clear daily goals and an AI coach'),
                   const _Point(Icons.cloud_done_outlined, 'Your data is backed up and works on phone and web'),
                   const SizedBox(height: 28),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _google,
-                    icon: const Icon(Icons.login),
-                    label: const Text('Continue with Google'),
-                  ),
-                  const SizedBox(height: 12),
-                  if (!_showEmail)
+                  if (auth.googleAvailable) ...[
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _google,
+                      icon: const Icon(Icons.login),
+                      label: const Text('Continue with Google'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (!auth.emailAvailable)
+                    const SizedBox.shrink()
+                  else if (!_showEmail)
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
                       onPressed: _busy ? null : () => setState(() => _showEmail = true),
@@ -131,9 +137,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     const Center(child: CircularProgressIndicator()),
                   ],
-                  if (_error != null) ...[
+                  if (!auth.googleAvailable && !auth.emailAvailable)
+                    const Text(
+                      'Sign-in is not fully set up on the server yet. See docs/ACCOUNTS.md.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, fontWeight: w700),
+                    ),
+                  if (error != null) ...[
                     const SizedBox(height: 12),
-                    Text(_error!,
+                    Text(error,
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 15, color: Color(0xFF8A3A0B), fontWeight: w700)),
                   ],

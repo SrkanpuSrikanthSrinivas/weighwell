@@ -1,6 +1,11 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:convert';
 
-/// One saved thing in the cloud `records` table (see backend/supabase.sql).
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import 'session.dart';
+
+/// One saved thing in the cloud `records` table (see backend/schema.sql).
 class CloudRecord {
   const CloudRecord({required this.kind, required this.id, this.data = const {}, this.deleted = false});
   final String kind;
@@ -20,7 +25,7 @@ class CloudRecord {
       );
 }
 
-/// Where records are stored. The real one is Supabase; tests use a fake.
+/// Where records are stored. The real one is our API (Neon); tests use a fake.
 abstract class CloudBackend {
   String? get userId;
   Future<List<CloudRecord>> fetchAll();
@@ -28,56 +33,62 @@ abstract class CloudBackend {
   Future<void> deleteEverything();
 }
 
-class SupabaseBackend implements CloudBackend {
-  SupabaseBackend(this._db);
-  final SupabaseClient _db;
+class UnauthorizedException implements Exception {
+  const UnauthorizedException();
+}
+
+/// Stores records through our own backend (backend/api/records.js), which
+/// keeps them in Neon Postgres.
+class ApiBackend implements CloudBackend {
+  ApiBackend({required String userId, http.Client? client})
+      : _userId = userId,
+        _client = client ?? http.Client();
+
+  final String _userId;
+  final http.Client _client;
+  static const _timeout = Duration(seconds: 20);
+
+  Uri _uri([Map<String, String>? q]) => Uri.parse('${AppConfig.api}/records').replace(queryParameters: q);
+
+  void _check(http.Response r) {
+    if (r.statusCode == 401) throw const UnauthorizedException();
+    if (r.statusCode != 200) throw Exception('Sync error ${r.statusCode}');
+  }
 
   @override
-  String? get userId => _db.auth.currentUser?.id;
+  String? get userId => Session.token == null ? null : _userId;
 
   @override
   Future<List<CloudRecord>> fetchAll() async {
-    final uid = userId;
-    if (uid == null) return [];
-    const page = 1000; // Supabase returns at most 1000 rows per request.
     final out = <CloudRecord>[];
-    for (var from = 0;; from += page) {
-      final rows = await _db
-          .from('records')
-          .select('kind,id,data,deleted')
-          .eq('user_id', uid)
-          .order('kind')
-          .order('id')
-          .range(from, from + page - 1);
-      out.addAll(rows.map(CloudRecord.fromJson));
-      if (rows.length < page) break;
+    int? offset = 0;
+    while (offset != null) {
+      final r = await _client.get(_uri({'offset': '$offset'}), headers: apiHeaders()).timeout(_timeout);
+      _check(r);
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      out.addAll(((body['records'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(CloudRecord.fromJson));
+      offset = (body['next'] as num?)?.toInt();
     }
     return out;
   }
 
   @override
   Future<void> upsert(List<CloudRecord> records) async {
-    final uid = userId;
-    if (uid == null || records.isEmpty) return;
-    final now = DateTime.now().toUtc().toIso8601String();
     for (var i = 0; i < records.length; i += 500) {
-      final chunk = records.skip(i).take(500).map((r) => {
-            'user_id': uid,
-            'kind': r.kind,
-            'id': r.id,
-            'data': r.data,
-            'deleted': r.deleted,
-            'updated_at': now,
-          });
-      await _db.from('records').upsert(chunk.toList());
+      final chunk = records.skip(i).take(500).map((r) => r.toJson()).toList();
+      final r = await _client
+          .post(_uri(), headers: apiHeaders(), body: jsonEncode({'records': chunk}))
+          .timeout(_timeout);
+      _check(r);
     }
   }
 
   @override
   Future<void> deleteEverything() async {
-    final uid = userId;
-    if (uid == null) return;
-    await _db.from('records').delete().eq('user_id', uid);
+    final r = await _client.delete(_uri(), headers: apiHeaders()).timeout(_timeout);
+    _check(r);
   }
 }
 

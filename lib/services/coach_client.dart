@@ -6,7 +6,7 @@ import '../data/exercise_catalog.dart';
 import '../models/fitness.dart';
 import '../models/models.dart';
 import '../config.dart';
-import 'auth_token.dart';
+import 'session.dart';
 
 class CoachInsights {
   const CoachInsights({
