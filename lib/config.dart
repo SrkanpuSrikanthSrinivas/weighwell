@@ -8,7 +8,7 @@
 class AppConfig {
   // Your Vercel backend, ending in /api
   // e.g. 'https://weighwell-backend.vercel.app/api'
-  static const String _apiBase = '';
+  static const String _apiBase = 'https://weighwell-backend.vercel.app/api';
 
   // ---------------------------------------------------------------------
 
